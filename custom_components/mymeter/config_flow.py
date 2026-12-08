@@ -62,7 +62,7 @@ class MyMeterConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema(
+            data_schema=vol.Schema(  # type: ignore[arg-type]
                 {
                     vol.Required(CONF_URL): selector.TextSelector(),
                     vol.Required(CONF_REMEMBER_ME): selector.TextSelector(
@@ -122,7 +122,7 @@ class MyMeterConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="meter",
-            data_schema=vol.Schema(
+            data_schema=vol.Schema(  # type: ignore[arg-type]
                 {
                     vol.Required(CONF_METER_ID): vol.In(
                         {
@@ -160,7 +160,7 @@ class MyMeterConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="usage",
-            data_schema=vol.Schema(
+            data_schema=vol.Schema(  # type: ignore[arg-type]
                 {
                     vol.Required(CONF_USAGE_TYPE_ID): vol.In(
                         {

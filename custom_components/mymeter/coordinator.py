@@ -12,7 +12,7 @@ from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
     UpdateFailed,
 )
-from mymeter_api import Interval, Meter, MyMeterClient, UsageType
+from mymeter_api import ConsumptionRecord, Interval, Meter, MyMeterClient, UsageType
 from mymeter_api.exceptions import AuthenticationError, MyMeterError
 
 from .const import (
@@ -31,7 +31,7 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 
-class MyMeterDataUpdateCoordinator(DataUpdateCoordinator):
+class MyMeterDataUpdateCoordinator(DataUpdateCoordinator[list[ConsumptionRecord]]):
     """Manage data retrieval from MyMeter."""
 
     def __init__(
@@ -119,7 +119,7 @@ class MyMeterDataUpdateCoordinator(DataUpdateCoordinator):
         except MyMeterError:
             raise UpdateFailed("Failed to discover MyMeter configuration") from None
 
-    async def _async_update_data(self):
+    async def _async_update_data(self) -> list[ConsumptionRecord]:
         """Retrieve consumption records."""
         meter = self.meter
         interval = self.interval

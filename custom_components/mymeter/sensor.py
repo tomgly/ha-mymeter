@@ -13,6 +13,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from mymeter_api import ConsumptionRecord
 
 from .const import DOMAIN
 from .coordinator import MyMeterDataUpdateCoordinator
@@ -35,7 +36,10 @@ async def async_setup_entry(
     )
 
 
-class MyMeterSensor(CoordinatorEntity, SensorEntity):
+class MyMeterSensor(
+    CoordinatorEntity[MyMeterDataUpdateCoordinator],
+    SensorEntity,
+):
     """Base class for MyMeter sensors."""
 
     _attr_has_entity_name = True
@@ -68,7 +72,7 @@ class MyMeterSensor(CoordinatorEntity, SensorEntity):
         )
 
     @property
-    def latest_record(self):
+    def latest_record(self) -> ConsumptionRecord | None:
         """Return the latest valid consumption record."""
         return next(
             (
