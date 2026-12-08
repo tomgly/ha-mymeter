@@ -1,0 +1,39 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to MyMeter",
+        "description": "Enter your MyMeter utility provider URL, authentication cookie, and timezone.",
+        "data": {
+          "url": "Provider URL",
+          "remember_me": "MM_RememberMe cookie",
+          "timezone": "Provider timezone"
+        }
+      },
+      "meter": {
+        "title": "Select meter",
+        "description": "Select the utility meter you want to monitor.",
+        "data": {
+          "meter_id": "Meter"
+        }
+      },
+      "usage": {
+        "title": "Select usage type",
+        "description": "Select the usage type you want to monitor.",
+        "data": {
+          "usage_type_id": "Usage type"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect to MyMeter.",
+      "invalid_timezone": "Invalid timezone.",
+      "no_meters": "No utility meters were found.",
+      "no_hourly_interval": "The selected meter does not support hourly data.",
+      "no_usage_types": "No usage types were found."
+    },
+    "abort": {
+      "already_configured": "This meter and usage type are already configured."
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "domain": "mymeter",
+  "name": "MyMeter",
+  "codeowners": ["@tomgly"],
+  "config_flow": true,
+  "dependencies": ["recorder"],
+  "documentation": "https://github.com/tomgly/ha-mymeter",
+  "integration_type": "hub",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/tomgly/ha-mymeter/issues",
+  "requirements": ["mymeter-utility==0.1.0"],
+  "version": "0.1.0"
+}
