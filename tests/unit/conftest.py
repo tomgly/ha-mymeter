@@ -21,6 +21,7 @@ def statistics_module(monkeypatch):
         "homeassistant.components.recorder",
         "homeassistant.components.recorder.models",
         "homeassistant.components.recorder.statistics",
+        "homeassistant.components.recorder.tasks",
         "homeassistant.core",
         "homeassistant.util",
         "homeassistant.util.unit_conversion",
@@ -99,6 +100,12 @@ def statistics_module(monkeypatch):
     statistics.get_last_statistics = get_last_statistics
     statistics.statistics_during_period = statistics_during_period
 
+    class SynchronizeTask:
+        def __init__(self, future):
+            self.future = future
+
+    modules["homeassistant.components.recorder.tasks"].SynchronizeTask = SynchronizeTask
+
     class Recorder:
         async def async_add_executor_job(self, fn, *args):
             return fn(*args)
@@ -106,9 +113,15 @@ def statistics_module(monkeypatch):
         async def async_block_till_done(self):
             return None
 
+        def queue_task(self, task):
+            assert isinstance(task, SynchronizeTask)
+            task.future.set_result(None)
+
     recorder = Recorder()
 
-    modules["homeassistant.components.recorder"].get_instance = lambda hass: recorder
+    recorder_module = modules["homeassistant.components.recorder"]
+    recorder_module.Recorder = Recorder
+    recorder_module.get_instance = lambda hass: recorder
 
     directory = Path(__file__).resolve().parents[2] / "custom_components" / "mymeter"
 

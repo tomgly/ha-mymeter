@@ -1,5 +1,6 @@
 """Long-term statistics support for MyMeter."""
 
+import asyncio
 import logging
 import math
 import re
@@ -8,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from homeassistant.components.recorder import get_instance
+from homeassistant.components.recorder import Recorder, get_instance
 from homeassistant.components.recorder.models import (
     StatisticData,
     StatisticMeanType,
@@ -20,6 +21,7 @@ from homeassistant.components.recorder.statistics import (
     get_metadata,
     statistics_during_period,
 )
+from homeassistant.components.recorder.tasks import SynchronizeTask
 from homeassistant.core import HomeAssistant
 from homeassistant.util.unit_conversion import (
     EnergyConverter,
@@ -36,6 +38,19 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 HOUR = timedelta(hours=1)
+
+
+async def async_wait_for_recorder(recorder: Recorder) -> None:
+    """Wait for previously queued recorder tasks to complete.
+
+    Explicitly enqueue a synchronization task because the recorder queue
+    can be empty while a statistics import is still being processed.
+    """
+    future: asyncio.Future[None] = asyncio.get_running_loop().create_future()
+
+    recorder.queue_task(SynchronizeTask(future))
+
+    await future
 
 
 def get_statistic_id(entry_id: str) -> str:
@@ -335,7 +350,7 @@ async def async_import_statistics(
 
     recorder = get_instance(hass)
 
-    await recorder.async_block_till_done()
+    await async_wait_for_recorder(recorder)
 
     (
         existing_values,
@@ -375,7 +390,7 @@ async def async_import_statistics(
         statistics,
     )
 
-    await recorder.async_block_till_done()
+    await async_wait_for_recorder(recorder)
 
     _LOGGER.debug(
         "Processed %d reconciled MyMeter statistics",
