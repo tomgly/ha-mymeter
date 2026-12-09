@@ -8,20 +8,20 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from mymeter_api import ConsumptionRecord
 
+from . import MyMeterConfigEntry
 from .const import DOMAIN
-from .coordinator import MyMeterDataUpdateCoordinator
+from .coordinator import MyMeterCoordinator
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: MyMeterConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up MyMeter sensors."""
@@ -37,7 +37,7 @@ async def async_setup_entry(
 
 
 class MyMeterSensor(
-    CoordinatorEntity[MyMeterDataUpdateCoordinator],
+    CoordinatorEntity[MyMeterCoordinator],
     SensorEntity,
 ):
     """Base class for MyMeter sensors."""
@@ -46,7 +46,7 @@ class MyMeterSensor(
 
     def __init__(
         self,
-        coordinator: MyMeterDataUpdateCoordinator,
+        coordinator: MyMeterCoordinator,
         key: str,
     ) -> None:
         """Initialize the sensor."""
@@ -60,12 +60,7 @@ class MyMeterSensor(
         self._attr_unique_id = f"{coordinator.entry.entry_id}_{key}"
 
         self._attr_device_info = DeviceInfo(
-            identifiers={
-                (
-                    DOMAIN,
-                    coordinator.entry.entry_id,
-                )
-            },
+            identifiers={(DOMAIN, coordinator.entry.entry_id)},
             name=meter.name,
             manufacturer="MyMeter",
             model=meter.service.name,
@@ -84,7 +79,7 @@ class MyMeterSensor(
         )
 
     @property
-    def native_unit_of_measurement(self):
+    def native_unit_of_measurement(self) -> str | None:
         """Return the consumption unit."""
         record = self.latest_record
 
@@ -108,13 +103,16 @@ class MyMeterConsumptionSensor(MyMeterSensor):
 
     def __init__(
         self,
-        coordinator: MyMeterDataUpdateCoordinator,
+        coordinator: MyMeterCoordinator,
     ) -> None:
         """Initialize the sensor."""
-        super().__init__(coordinator, "hourly_consumption")
+        super().__init__(
+            coordinator,
+            "hourly_consumption",
+        )
 
     @property
-    def native_value(self):
+    def native_value(self) -> float | None:
         """Return the latest hourly consumption."""
         record = self.latest_record
 
@@ -133,13 +131,16 @@ class MyMeterDailyConsumptionSensor(MyMeterSensor):
 
     def __init__(
         self,
-        coordinator: MyMeterDataUpdateCoordinator,
+        coordinator: MyMeterCoordinator,
     ) -> None:
         """Initialize the sensor."""
-        super().__init__(coordinator, "daily_consumption")
+        super().__init__(
+            coordinator,
+            "daily_consumption",
+        )
 
     @property
-    def native_value(self):
+    def native_value(self) -> float | None:
         """Return today's consumption."""
         timezone = self.coordinator.timezone
         today = datetime.now(timezone).date()
@@ -165,18 +166,21 @@ class MyMeterLastReadingSensor(MyMeterSensor):
 
     def __init__(
         self,
-        coordinator: MyMeterDataUpdateCoordinator,
+        coordinator: MyMeterCoordinator,
     ) -> None:
         """Initialize the sensor."""
-        super().__init__(coordinator, "last_reading")
+        super().__init__(
+            coordinator,
+            "last_reading",
+        )
 
     @property
-    def native_value(self):
+    def native_value(self) -> datetime | None:
         """Return the latest reading timestamp."""
         record = self.latest_record
         return record.timestamp if record else None
 
     @property
-    def native_unit_of_measurement(self):
+    def native_unit_of_measurement(self) -> None:
         """Timestamp sensors do not have a unit."""
         return None

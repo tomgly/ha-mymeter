@@ -1,39 +1,103 @@
-"""The MyMeter integration."""
+"""MyMeter integration."""
+
+import logging
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 
-from .coordinator import MyMeterDataUpdateCoordinator
+from .coordinator import MyMeterCoordinator
 from .statistics import async_import_statistics
+
+_LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = [Platform.SENSOR]
 
+type MyMeterConfigEntry = ConfigEntry[MyMeterCoordinator]
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: MyMeterConfigEntry,
+) -> bool:
     """Set up MyMeter from a config entry."""
-    coordinator = MyMeterDataUpdateCoordinator(hass, entry)
+    coordinator = MyMeterCoordinator(hass, entry)
+
     try:
         await coordinator.async_config_entry_first_refresh()
-    except Exception:
+
+        entry.runtime_data = coordinator
+
+        await hass.config_entries.async_forward_entry_setups(
+            entry,
+            PLATFORMS,
+        )
+
+    except BaseException:
         await coordinator.async_close()
         raise
 
-    entry.runtime_data = coordinator
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    await async_import_statistics(hass, coordinator)
+    statistics_pending = False
 
-    def _schedule_import() -> None:
-        """Schedule incremental Recorder update after each API refresh."""
-        hass.async_create_task(async_import_statistics(hass, coordinator))
+    async def import_statistics() -> None:
+        """Process pending statistics updates."""
+        nonlocal statistics_pending
 
-    entry.async_on_unload(coordinator.async_add_listener(_schedule_import))
+        async with coordinator.statistics_lock:
+            while statistics_pending and not coordinator.closed:
+                statistics_pending = False
+
+                try:
+                    await async_import_statistics(
+                        hass,
+                        entry,
+                    )
+                except HomeAssistantError:
+                    _LOGGER.exception("Unable to import MyMeter statistics")
+
+    @callback
+    def schedule_statistics_import() -> None:
+        """Schedule statistics processing."""
+        nonlocal statistics_pending
+
+        if coordinator.closed:
+            return
+
+        if not coordinator.last_update_success:
+            return
+
+        statistics_pending = True
+
+        if (
+            coordinator.statistics_task is not None
+            and not coordinator.statistics_task.done()
+        ):
+            return
+
+        coordinator.statistics_task = hass.async_create_task(
+            import_statistics(),
+            "MyMeter statistics import",
+        )
+
+    entry.async_on_unload(coordinator.async_add_listener(schedule_statistics_import))
+
+    schedule_statistics_import()
+
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload the integration and close the API connection."""
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if unload_ok:
-        await entry.runtime_data.async_close()
-    return unload_ok
+async def async_unload_entry(
+    hass: HomeAssistant,
+    entry: MyMeterConfigEntry,
+) -> bool:
+    """Unload a MyMeter config entry."""
+    if not await hass.config_entries.async_unload_platforms(
+        entry,
+        PLATFORMS,
+    ):
+        return False
+
+    await entry.runtime_data.async_close()
+
+    return True

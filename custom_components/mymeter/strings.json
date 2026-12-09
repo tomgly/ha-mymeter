@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Connect to MyMeter",
-        "description": "Enter your MyMeter utility provider URL, authentication cookie, and timezone.",
+        "description": "Enter your utility provider URL, authentication cookie, and timezone.",
         "data": {
           "url": "Provider URL",
           "remember_me": "MM_RememberMe cookie",
@@ -23,17 +23,44 @@
         "data": {
           "usage_type_id": "Usage type"
         }
+      },
+      "reauth_confirm": {
+        "title": "Reauthenticate MyMeter",
+        "description": "Enter a new MM_RememberMe cookie for your existing MyMeter account.",
+        "data": {
+          "remember_me": "MM_RememberMe cookie"
+        }
       }
     },
     "error": {
       "cannot_connect": "Failed to connect to MyMeter.",
+      "invalid_auth": "The authentication cookie is invalid or expired.",
+      "invalid_input": "Enter a valid HTTPS provider URL and authentication cookie.",
       "invalid_timezone": "Invalid timezone.",
+      "invalid_meter": "The selected meter is unavailable.",
+      "invalid_usage_type": "The selected usage type is unavailable.",
       "no_meters": "No utility meters were found.",
       "no_hourly_interval": "The selected meter does not support hourly data.",
       "no_usage_types": "No usage types were found."
     },
     "abort": {
-      "already_configured": "This meter and usage type are already configured."
+      "already_configured": "This meter and usage type are already configured.",
+      "reauth_successful": "Reauthentication was successful.",
+      "wrong_account": "The credentials do not provide access to the configured meter.",
+      "invalid_auth": "Authentication failed. Please restart configuration.",
+      "invalid_meter": "The selected meter is unavailable."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "MyMeter options",
+        "description": "Configure the update interval and initial history retrieval period.",
+        "data": {
+          "scan_interval": "Update interval (seconds)",
+          "history_days": "History retrieval period (days)"
+        }
+      }
     }
   }
 }
