@@ -84,7 +84,7 @@ async def assert_rows(hass, expected):
     ]
 
 
-async def test_initial_import_and_metadata(hass, recorder_mock):
+async def test_initial_import_and_metadata(recorder_mock, hass):
     await async_import_statistics(
         hass,
         make_entry({0: 10, 1: 20, 2: 0}),
@@ -110,7 +110,7 @@ async def test_initial_import_and_metadata(hass, recorder_mock):
     assert stored["unit_class"] == "volume"
 
 
-async def test_repeated_import_is_idempotent(hass, recorder_mock):
+async def test_repeated_import_is_idempotent(recorder_mock, hass):
     for _ in range(3):
         await async_import_statistics(
             hass,
@@ -123,7 +123,7 @@ async def test_repeated_import_is_idempotent(hass, recorder_mock):
     )
 
 
-async def test_late_data_and_corrections(hass, recorder_mock):
+async def test_late_data_and_corrections(recorder_mock, hass):
     await async_import_statistics(
         hass,
         make_entry({0: 10, 2: 20, 3: 5}),
@@ -156,7 +156,7 @@ async def test_late_data_and_corrections(hass, recorder_mock):
     await assert_rows(hass, expected)
 
 
-async def test_new_coordinator_preserves_sum(hass, recorder_mock):
+async def test_new_coordinator_preserves_sum(recorder_mock, hass):
     first_entry = make_entry({0: 10, 1: 20})
 
     await async_import_statistics(hass, first_entry)
@@ -178,7 +178,7 @@ async def test_new_coordinator_preserves_sum(hass, recorder_mock):
     )
 
 
-async def test_existing_unit_is_protected(hass, recorder_mock):
+async def test_existing_unit_is_protected(recorder_mock, hass):
     await async_import_statistics(
         hass,
         make_entry({0: 10, 1: 20}),
@@ -197,8 +197,8 @@ async def test_existing_unit_is_protected(hass, recorder_mock):
 
 
 async def test_invalid_readings_do_not_corrupt_database(
-    hass,
     recorder_mock,
+    hass,
 ):
     await async_import_statistics(
         hass,
@@ -224,7 +224,7 @@ async def test_invalid_readings_do_not_corrupt_database(
     )
 
 
-async def test_empty_data_preserves_database(hass, recorder_mock):
+async def test_empty_data_preserves_database(recorder_mock, hass):
     await async_import_statistics(
         hass,
         make_entry({0: 10}),
