@@ -1,11 +1,11 @@
 """MyMeter integration."""
 
+import asyncio
 import logging
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
 
 from .coordinator import MyMeterCoordinator
 from .statistics import async_import_statistics
@@ -44,27 +44,29 @@ async def async_setup_entry(
         """Process pending statistics updates."""
         nonlocal statistics_pending
 
-        async with coordinator.statistics_lock:
-            while statistics_pending and not coordinator.closed:
-                statistics_pending = False
+        try:
+            async with coordinator.statistics_lock:
+                while statistics_pending and not coordinator.closed:
+                    statistics_pending = False
 
-                try:
-                    await async_import_statistics(
-                        hass,
-                        entry,
-                    )
-                except HomeAssistantError:
-                    _LOGGER.exception("Unable to import MyMeter statistics")
+                    try:
+                        await async_import_statistics(hass, entry)
+
+                    except asyncio.CancelledError:
+                        raise
+
+                    except Exception:
+                        _LOGGER.exception("Unable to import MyMeter statistics")
+
+        finally:
+            coordinator.statistics_task = None
 
     @callback
     def schedule_statistics_import() -> None:
         """Schedule statistics processing."""
         nonlocal statistics_pending
 
-        if coordinator.closed:
-            return
-
-        if not coordinator.last_update_success:
+        if coordinator.closed or not coordinator.last_update_success:
             return
 
         statistics_pending = True

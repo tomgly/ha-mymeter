@@ -55,10 +55,13 @@
     "step": {
       "init": {
         "title": "MyMeter options",
-        "description": "Configure the update interval and initial history retrieval period.",
+        "description": "Configure the update interval and requested history period. MyMeter retrieves and retains at least 30 days of consumption data to reconcile delayed or corrected readings. Previously recorded long-term statistics are not deleted when this setting changes.",
         "data": {
           "scan_interval": "Update interval (seconds)",
-          "history_days": "History retrieval period (days)"
+          "history_days": "Requested history period (days)"
+        },
+        "data_description": {
+          "history_days": "The initial retrieval and in-memory retention periods use the greater of this value and 30 days."
         }
       }
     }

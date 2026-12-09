@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, override
 from zoneinfo import ZoneInfo
 
@@ -37,6 +37,7 @@ from .const import (
     DOMAIN,
     UPDATE_LOOKBACK_DAYS,
 )
+from .validation import validate_record
 
 if TYPE_CHECKING:
     from . import MyMeterConfigEntry
@@ -76,6 +77,11 @@ class MyMeterCoordinator(DataUpdateCoordinator[list[ConsumptionRecord]]):
                 CONF_HISTORY_DAYS,
                 DEFAULT_HISTORY_DAYS,
             )
+        )
+
+        self.retention_days = max(
+            self.history_days,
+            UPDATE_LOOKBACK_DAYS,
         )
 
         self.client = MyMeterClient(
@@ -148,21 +154,16 @@ class MyMeterCoordinator(DataUpdateCoordinator[list[ConsumptionRecord]]):
             raise UpdateFailed("Unable to discover MyMeter resources") from None
 
     @override
-    async def _async_update_data(
-        self,
-    ) -> list[ConsumptionRecord]:
+    async def _async_update_data(self) -> list[ConsumptionRecord]:
         """Retrieve and reconcile consumption records."""
+        if self.closed:
+            raise UpdateFailed("MyMeter coordinator is closed")
+
         if self.meter is None or self.interval is None or self.usage_type is None:
             raise UpdateFailed("MyMeter resources are not initialized")
 
         today = datetime.now(self.timezone).date()
-
-        retention_days = max(
-            self.history_days,
-            UPDATE_LOOKBACK_DAYS,
-        )
-
-        cutoff = today - timedelta(days=retention_days)
+        cutoff = today - timedelta(days=self.retention_days)
 
         if self.data:
             start = today - timedelta(days=UPDATE_LOOKBACK_DAYS)
@@ -186,33 +187,48 @@ class MyMeterCoordinator(DataUpdateCoordinator[list[ConsumptionRecord]]):
         except MyMeterError:
             raise UpdateFailed("Unable to retrieve MyMeter consumption") from None
 
-        merged = {
-            record.timestamp.astimezone(UTC): record
-            for record in self.data or []
-            if record.timestamp.astimezone(self.timezone).date() >= cutoff
-        }
+        merged: dict[datetime, ConsumptionRecord] = {}
+        invalid_count = 0
 
-        for record in records:
-            if record.timestamp.astimezone(self.timezone).date() < cutoff:
+        for record in self.data or []:
+            try:
+                timestamp = validate_record(record)
+            except ValueError:
+                invalid_count += 1
                 continue
 
-            timestamp = record.timestamp.astimezone(UTC)
+            if timestamp.astimezone(self.timezone).date() >= cutoff:
+                merged[timestamp] = record
+
+        for record in records:
+            try:
+                timestamp = validate_record(record)
+            except ValueError:
+                invalid_count += 1
+                continue
+
+            if timestamp.astimezone(self.timezone).date() < cutoff:
+                continue
 
             previous = merged.get(timestamp)
 
-            if (
-                record.value is None
-                and previous is not None
-                and previous.value is not None
-            ):
-                continue
+            if previous is not None and previous.value is not None:
+                if record.value is None:
+                    continue
+
+                if previous.unit != record.unit:
+                    invalid_count += 1
+                    continue
 
             merged[timestamp] = record
 
-        result = sorted(
-            merged.values(),
-            key=lambda record: record.timestamp.astimezone(UTC),
-        )
+        if invalid_count:
+            _LOGGER.warning(
+                "Discarded %d invalid or incompatible consumption records",
+                invalid_count,
+            )
+
+        result = [merged[timestamp] for timestamp in sorted(merged)]
 
         _LOGGER.debug(
             "MyMeter update completed: %d received, %d retained",
@@ -228,10 +244,19 @@ class MyMeterCoordinator(DataUpdateCoordinator[list[ConsumptionRecord]]):
             return
 
         self.closed = True
+        task = self.statistics_task
 
         try:
-            if self.statistics_task is not None:
-                await self.statistics_task
+            if task is not None:
+                await task
+
+        except asyncio.CancelledError:
+            if task is None or not task.cancelled():
+                raise
+
+        except Exception:
+            _LOGGER.exception("MyMeter statistics task failed during unload")
+
         finally:
             self.statistics_task = None
             await self.client.close()

@@ -28,6 +28,7 @@ from homeassistant.util.unit_conversion import (
 from mymeter_api import ConsumptionRecord
 
 from .const import DOMAIN
+from .validation import validate_timestamp, validate_value
 
 if TYPE_CHECKING:
     from . import MyMeterConfigEntry
@@ -35,43 +36,46 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 HOUR = timedelta(hours=1)
-EPOCH = datetime.fromtimestamp(0, tz=UTC)
 
 
 def get_statistic_id(entry_id: str) -> str:
     """Return the existing external statistic identifier."""
-    normalized = re.sub(
-        r"[^a-z0-9_]+",
-        "_",
-        entry_id.lower(),
-    )
+    normalized = re.sub(r"[^a-z0-9_]+", "_", entry_id.lower())
     return f"{DOMAIN}:water_{normalized}"
 
 
 def normalize_records(
     records: Iterable[ConsumptionRecord],
+    *,
+    strict: bool = True,
 ) -> dict[datetime, Decimal]:
     """Normalize valid hourly consumption records."""
     normalized: dict[datetime, Decimal] = {}
+    invalid_count = 0
 
     for record in records:
-        value = record.value
+        try:
+            timestamp = validate_timestamp(record.timestamp)
 
-        if value is None:
+            if record.value is None:
+                continue
+
+            value = validate_value(record.value)
+
+        except ValueError:
+            if strict:
+                raise
+
+            invalid_count += 1
             continue
 
-        if record.timestamp.utcoffset() is None:
-            raise ValueError("Consumption timestamp must be timezone-aware")
-
-        timestamp = record.timestamp.astimezone(UTC)
-
-        if timestamp.minute or timestamp.second or timestamp.microsecond:
-            raise ValueError("Consumption timestamp must be hour-aligned")
-
-        if not value.is_finite() or value < 0 or not math.isfinite(float(value)):
-            raise ValueError("Invalid consumption value")
-
         normalized[timestamp] = value
+
+    if invalid_count:
+        _LOGGER.warning(
+            "Skipped %d invalid statistics records",
+            invalid_count,
+        )
 
     return normalized
 
@@ -93,6 +97,9 @@ def build_statistics(
 
         total += value
 
+        if not math.isfinite(float(total)):
+            raise ValueError("Invalid cumulative consumption value")
+
         result.append(
             StatisticData(
                 start=timestamp,
@@ -110,7 +117,7 @@ def reconcile_statistics(
     existing_sums: dict[datetime, Decimal],
     starting_sum: Decimal,
 ) -> list[StatisticData]:
-    """Reconcile incoming readings with stored statistics."""
+    """Apply reading corrections while preserving existing cumulative offsets."""
     if not incoming:
         return []
 
@@ -126,30 +133,32 @@ def reconcile_statistics(
 
     first_changed = min(changed)
 
-    previous_timestamps = [
-        timestamp for timestamp in existing_values if timestamp < first_changed
-    ]
-
-    if previous_timestamps:
-        anchor = max(previous_timestamps)
-        total = existing_sums[anchor]
-    else:
-        total = starting_sum
-
     merged = {
         **existing_values,
         **incoming,
     }
 
+    total = starting_sum
+    correction = Decimal(0)
     result: list[StatisticData] = []
 
     for timestamp, value in sorted(merged.items()):
+        if timestamp in existing_values:
+            old_value = existing_values[timestamp]
+
+            if float(old_value) != float(value):
+                correction += value - old_value
+
+            total = existing_sums[timestamp] + correction
+
+        else:
+            correction += value
+            total += value
+
         if timestamp < first_changed:
             continue
 
-        total += value
-
-        if not math.isfinite(float(total)):
+        if not total.is_finite() or not math.isfinite(float(total)):
             raise ValueError("Invalid cumulative consumption value")
 
         result.append(
@@ -246,10 +255,7 @@ def read_existing_statistics(
     existing_sums: dict[datetime, Decimal] = {}
 
     for row in existing.get(statistic_id, []):
-        timestamp = datetime.fromtimestamp(
-            row["start"],
-            tz=UTC,
-        )
+        timestamp = datetime.fromtimestamp(row["start"], tz=UTC)
 
         state = row.get("state")
         total = row.get("sum")
@@ -257,17 +263,17 @@ def read_existing_statistics(
         if state is None or total is None:
             raise ValueError("Existing statistics are incomplete")
 
-        value = Decimal(str(state))
+        value = validate_value(Decimal(str(state)))
         cumulative = Decimal(str(total))
 
-        if not value.is_finite() or not cumulative.is_finite() or value < 0:
-            raise ValueError("Existing statistics contain invalid values")
+        if not cumulative.is_finite():
+            raise ValueError("Existing cumulative statistics are invalid")
 
         existing_values[timestamp] = value
         existing_sums[timestamp] = cumulative
 
-    if not existing_values:
-        raise ValueError("Unable to retrieve existing statistics")
+    if not existing_values or latest_timestamp not in existing_values:
+        raise ValueError("Unable to retrieve existing statistics completely")
 
     first_existing = min(existing_values)
 
@@ -289,7 +295,27 @@ async def async_import_statistics(
     if coordinator.meter is None:
         return
 
-    records = [record for record in coordinator.data or [] if record.value is not None]
+    records: list[ConsumptionRecord] = []
+    invalid_count = 0
+
+    for record in coordinator.data or []:
+        if record.value is None:
+            continue
+
+        try:
+            validate_timestamp(record.timestamp)
+            validate_value(record.value)
+        except ValueError:
+            invalid_count += 1
+            continue
+
+        records.append(record)
+
+    if invalid_count:
+        _LOGGER.warning(
+            "Excluded %d invalid consumption records from statistics",
+            invalid_count,
+        )
 
     if not records:
         return
@@ -297,49 +323,38 @@ async def async_import_statistics(
     units = {record.unit for record in records}
 
     if len(units) != 1:
-        _LOGGER.warning("Skipping MyMeter statistics with inconsistent units")
-        return
+        raise ValueError("MyMeter statistics contain inconsistent units")
 
     unit = next(iter(units))
     statistic_id = get_statistic_id(entry.entry_id)
 
-    try:
-        incoming = normalize_records(records)
-    except ValueError:
-        _LOGGER.warning("Skipping invalid MyMeter consumption records")
-        return
+    incoming = normalize_records(records, strict=False)
 
     if not incoming:
         return
 
     recorder = get_instance(hass)
 
-    try:
-        (
-            existing_values,
-            existing_sums,
-            starting_sum,
-        ) = await recorder.async_add_executor_job(
-            read_existing_statistics,
-            hass,
-            statistic_id,
-            min(incoming),
-            unit,
-        )
+    await recorder.async_block_till_done()
 
-        statistics = reconcile_statistics(
-            incoming,
-            existing_values,
-            existing_sums,
-            starting_sum,
-        )
+    (
+        existing_values,
+        existing_sums,
+        starting_sum,
+    ) = await recorder.async_add_executor_job(
+        read_existing_statistics,
+        hass,
+        statistic_id,
+        min(incoming),
+        unit,
+    )
 
-    except ValueError as err:
-        _LOGGER.warning(
-            "Unable to reconcile MyMeter statistics: %s",
-            err,
-        )
-        return
+    statistics = reconcile_statistics(
+        incoming,
+        existing_values,
+        existing_sums,
+        starting_sum,
+    )
 
     if not statistics:
         return
@@ -363,6 +378,6 @@ async def async_import_statistics(
     await recorder.async_block_till_done()
 
     _LOGGER.debug(
-        "Imported %d reconciled MyMeter statistics",
+        "Processed %d reconciled MyMeter statistics",
         len(statistics),
     )

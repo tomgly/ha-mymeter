@@ -14,7 +14,7 @@ import pytest
 
 @pytest.fixture
 def statistics_module(monkeypatch):
-    """Load the real local statistics.py with lightweight interface stubs."""
+    """Load the real local statistics implementation with HA stubs."""
     names = [
         "homeassistant",
         "homeassistant.components",
@@ -28,7 +28,9 @@ def statistics_module(monkeypatch):
         "custom_components.mymeter",
         "custom_components.mymeter.const",
     ]
+
     modules = {name: types.ModuleType(name) for name in names}
+
     for name, module in modules.items():
         monkeypatch.setitem(sys.modules, name, module)
 
@@ -40,13 +42,21 @@ def statistics_module(monkeypatch):
     models.StatisticMeanType = StatisticMeanType
     models.StatisticData = dict
     models.StatisticMetaData = dict
+
     modules["homeassistant.core"].HomeAssistant = object
 
     class VolumeConverter:
         UNIT_CLASS = "volume"
         VALID_UNITS = frozenset({"gal", "L", "m³"})
 
-    modules["homeassistant.util.unit_conversion"].VolumeConverter = VolumeConverter
+    class EnergyConverter:
+        UNIT_CLASS = "energy"
+        VALID_UNITS = frozenset({"Wh", "kWh", "MWh"})
+
+    converters = modules["homeassistant.util.unit_conversion"]
+    converters.VolumeConverter = VolumeConverter
+    converters.EnergyConverter = EnergyConverter
+
     modules["custom_components.mymeter.const"].DOMAIN = "mymeter"
 
     def import_statistics(hass, metadata, records):
@@ -55,30 +65,70 @@ def statistics_module(monkeypatch):
         assert metadata["statistic_id"].lower() == metadata["statistic_id"]
         assert metadata["mean_type"] == StatisticMeanType.NONE
         assert "unit_class" in metadata
-        hass.imported.append((metadata, records))
 
-    modules[
-        "homeassistant.components.recorder.statistics"
-    ].async_add_external_statistics = import_statistics
-    modules["homeassistant.components.recorder.statistics"].get_last_statistics = (
-        lambda *args: {}
-    )
+        hass.imported.append((metadata, list(records)))
+
+    statistics = modules["homeassistant.components.recorder.statistics"]
+
+    statistics.async_add_external_statistics = import_statistics
+
+    def get_metadata(hass, *, statistic_ids=None):
+        return {}
+
+    def get_last_statistics(
+        hass,
+        number_of_stats,
+        statistic_id,
+        convert_units,
+        types,
+    ):
+        return {}
+
+    def statistics_during_period(
+        hass,
+        start_time,
+        end_time,
+        statistic_ids,
+        period,
+        units,
+        types,
+    ):
+        return {}
+
+    statistics.get_metadata = get_metadata
+    statistics.get_last_statistics = get_last_statistics
+    statistics.statistics_during_period = statistics_during_period
 
     class Recorder:
         async def async_add_executor_job(self, fn, *args):
             return fn(*args)
 
-    modules["homeassistant.components.recorder"].get_instance = lambda hass: Recorder()
+        async def async_block_till_done(self):
+            return None
 
-    path = (
-        Path(__file__).resolve().parents[1]
-        / "custom_components"
-        / "mymeter"
-        / "statistics.py"
-    )
-    spec = importlib.util.spec_from_file_location(
-        "custom_components.mymeter.statistics", path
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    recorder = Recorder()
+
+    modules["homeassistant.components.recorder"].get_instance = lambda hass: recorder
+
+    directory = Path(__file__).resolve().parents[1] / "custom_components" / "mymeter"
+
+    def load_module(name):
+        qualified_name = f"custom_components.mymeter.{name}"
+
+        spec = importlib.util.spec_from_file_location(
+            qualified_name,
+            directory / f"{name}.py",
+        )
+
+        assert spec is not None
+        assert spec.loader is not None
+
+        module = importlib.util.module_from_spec(spec)
+        monkeypatch.setitem(sys.modules, qualified_name, module)
+        spec.loader.exec_module(module)
+
+        return module
+
+    load_module("validation")
+
+    return load_module("statistics")
