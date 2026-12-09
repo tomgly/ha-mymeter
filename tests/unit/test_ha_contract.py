@@ -1,25 +1,22 @@
 """Compatibility smoke tests for the real Home Assistant installation."""
 
-import pytest
+from homeassistant.components.recorder import get_instance
+from homeassistant.components.recorder.models import (
+    StatisticMeanType,
+    StatisticMetaData,
+)
+from homeassistant.components.recorder.statistics import (
+    async_add_external_statistics,
+    get_last_statistics,
+    get_metadata,
+    statistics_during_period,
+    valid_statistic_id,
+)
+from homeassistant.util.unit_conversion import VolumeConverter
 
 
 def test_home_assistant_2026_12_statistics_contract():
-    pytest.importorskip("homeassistant")
-
-    from homeassistant.components.recorder import get_instance
-    from homeassistant.components.recorder.models import (
-        StatisticMeanType,
-        StatisticMetaData,
-    )
-    from homeassistant.components.recorder.statistics import (
-        async_add_external_statistics,
-        get_last_statistics,
-        get_metadata,
-        statistics_during_period,
-        valid_statistic_id,
-    )
-    from homeassistant.util.unit_conversion import VolumeConverter
-
+    """Verify the required Home Assistant statistics interfaces."""
     assert callable(get_instance)
     assert callable(get_metadata)
     assert callable(get_last_statistics)

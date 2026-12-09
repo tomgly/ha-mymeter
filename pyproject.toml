@@ -2,6 +2,7 @@
 dev = [
     "homeassistant==2026.12.0",
     "mymeter-utility==0.1.0",
+    "pytest-homeassistant==2026.12.0; sys_platform == 'linux'",
     "pytest",
     "pytest-asyncio",
     "pytest-cov",
@@ -40,7 +41,8 @@ warn_unused_configs = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra"
+pythonpath = ["."]
+addopts = "-ra -p no:respx"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 asyncio_default_test_loop_scope = "function"
