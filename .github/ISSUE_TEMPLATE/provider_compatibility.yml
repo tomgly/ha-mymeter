@@ -1,0 +1,141 @@
+name: Provider Compatibility
+description: Report compatibility with a MyMeter utility provider.
+title: "[Provider]: "
+labels: ["provider-compatibility"]
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Help expand MyMeter for Home Assistant compatibility by reporting your utility provider.
+
+        Both successful and unsuccessful compatibility reports are welcome.
+
+        Only provide publicly available provider information. Do not include account credentials, authentication cookies, account identifiers, meter identifiers, or private consumption data.
+
+  - type: input
+    id: provider
+    attributes:
+      label: Utility Provider Name
+      placeholder: Utility provider name
+    validations:
+      required: true
+
+  - type: input
+    id: portal
+    attributes:
+      label: MyMeter Portal URL
+      description: Provide the public base URL without query parameters or authentication tokens.
+      placeholder: "https://mymeter.example.com"
+    validations:
+      required: true
+
+  - type: input
+    id: location
+    attributes:
+      label: Provider Location
+      description: Public service area of the utility provider, not your personal address.
+      placeholder: "State or Region, Country"
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: MyMeter Integration Version
+      placeholder: "0.1.0"
+    validations:
+      required: true
+
+  - type: input
+    id: homeassistant
+    attributes:
+      label: Home Assistant Version
+      placeholder: "2026.12.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: service
+    attributes:
+      label: Tested Utility Services
+      multiple: true
+      options:
+        - Electricity
+        - Water
+        - Natural Gas
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: hourly
+    attributes:
+      label: Hourly Data Availability
+      options:
+        - Available
+        - Not Available
+        - Unknown
+    validations:
+      required: true
+
+  - type: input
+    id: units
+    attributes:
+      label: Measurement Units
+      placeholder: "kWh, gal, m³, therms"
+    validations:
+      required: false
+
+  - type: dropdown
+    id: compatibility
+    attributes:
+      label: Compatibility Status
+      options:
+        - Fully Working
+        - Partially Working
+        - Not Working
+        - Not Yet Tested
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: tested-features
+    attributes:
+      label: Successfully Tested Features
+      options:
+        - label: RememberMe authentication
+        - label: Meter discovery
+        - label: Usage type discovery
+        - label: Historical consumption retrieval
+        - label: Monthly consumption sensor
+        - label: Diagnostic sensors
+        - label: Energy Dashboard statistics
+        - label: Configuration options
+        - label: Reauthentication
+        - label: Multiple meters
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Compatibility Details
+      description: Describe which features work and any limitations or unexpected behavior.
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and Tracebacks
+      description: Remove all sensitive information before submitting.
+      render: text
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: I confirm that this report does not contain credentials or private information.
+          required: true
