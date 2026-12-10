@@ -10,7 +10,7 @@
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.12%2B-18BCF2?style=flat-square&logo=homeassistant&logoColor=white)](https://www.home-assistant.io/)
 [![CI](https://img.shields.io/github/actions/workflow/status/tomgly/ha-mymeter/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/tomgly/ha-mymeter/actions/workflows/ci.yml)
 [![Validate](https://img.shields.io/github/actions/workflow/status/tomgly/ha-mymeter/validate.yml?branch=main&style=flat-square&label=Validate)](https://github.com/tomgly/ha-mymeter/actions/workflows/validate.yml)
-[![License](https://img.shields.io/github/license/tomgly/mymeter-api?style=flat-square)](LICENSE)
+[![License](https://img.shields.io/github/license/tomgly/ha-mymeter?style=flat-square)](LICENSE)
 
 A custom Home Assistant integration for monitoring utility consumption
 from MyMeter-powered utility portals.
