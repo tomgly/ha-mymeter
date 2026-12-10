@@ -6,10 +6,11 @@
 
 # MyMeter for Home Assistant
 
-[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.12%2B-18BCF2?style=flat-square&logo=homeassistant&logoColor=white)](https://www.home-assistant.io/)
 [![Release](https://img.shields.io/github/v/release/tomgly/ha-mymeter?style=flat-square)](https://github.com/tomgly/ha-mymeter/releases)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.12%2B-18BCF2?style=flat-square&logo=homeassistant&logoColor=white)](https://www.home-assistant.io/)
 [![CI](https://img.shields.io/github/actions/workflow/status/tomgly/ha-mymeter/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/tomgly/ha-mymeter/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
+[![Validate](https://img.shields.io/github/actions/workflow/status/tomgly/ha-mymeter/validate.yml?branch=main&style=flat-square&label=Validate)](https://github.com/tomgly/ha-mymeter/actions/workflows/validate.yml)
+[![License](https://img.shields.io/github/license/tomgly/mymeter-api?style=flat-square)](LICENSE)
 
 A custom Home Assistant integration for monitoring utility consumption
 from MyMeter-powered utility portals.
@@ -64,12 +65,33 @@ Alternatively, add this repository to the Marketplace manually:
 
 ## Configuration
 
-1. Obtain the `MM_RememberMe` cookie from your utility provider's
-   MyMeter portal.
-2. Open **Settings > Devices & services** in Home Assistant.
-3. Select **Add integration** and search for **MyMeter**.
-4. Enter the provider URL, authentication cookie, and provider timezone.
-5. Select the meter and usage type.
+### Obtain the Authentication Cookie
+
+1. Open your utility provider's MyMeter portal in a web browser.
+2. Sign in with **Remember Me** enabled, if available.
+3. Open Developer Tools (`F12`).
+4. Navigate to the cookie storage:
+   - Chrome / Edge: **Application > Cookies**
+   - Firefox: **Storage > Cookies**
+5. Select your utility provider's portal.
+6. Locate the `MM_RememberMe` cookie and copy its value.
+
+> [!WARNING]
+> Treat your authentication cookie like a password.
+
+### Add the Integration
+
+1. Open **Settings > Devices & services** in Home Assistant.
+2. Select **Add integration** and search for **MyMeter**.
+3. Enter the following information:
+
+   | Field | Description |
+   | --- | --- |
+   | Provider URL | Base HTTPS URL of your MyMeter portal. |
+   | MM_RememberMe cookie | Cookie value obtained above. |
+   | Provider timezone | IANA timezone, such as `America/Chicago`. |
+
+4. Select the meter and usage type.
 
 Repeat the configuration process to monitor additional meters or
 usage types.
