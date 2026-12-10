@@ -1,0 +1,218 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+
+      - name: Verify release version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          manifest = json.loads(
+              Path("custom_components/mymeter/manifest.json").read_text()
+          )
+          hacs = json.loads(Path("hacs.json").read_text())
+          changelog = Path("CHANGELOG.md").read_text()
+          version = manifest["version"]
+          tag = os.environ["RELEASE_TAG"]
+
+          if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+              raise SystemExit("Invalid release version")
+
+          if tag != f"v{version}":
+              raise SystemExit("Release tag does not match manifest version")
+
+          pattern = rf"^## \[{re.escape(version)}\](?:\s+-[^\n]+)?$"
+          if not re.search(pattern, changelog, re.MULTILINE):
+              raise SystemExit("Release version is missing from CHANGELOG.md")
+
+          if manifest["domain"] != "mymeter":
+              raise SystemExit("Invalid integration domain")
+
+          if hacs.get("zip_release") is not True:
+              raise SystemExit("ZIP distribution is not enabled")
+
+          if hacs.get("filename") != "mymeter.zip":
+              raise SystemExit("Invalid release filename")
+
+          print(f"Release version verified: {tag}")
+          PY
+
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    name: Build Release Package
+    runs-on: ubuntu-latest
+    needs: [validate, ci]
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+
+      - name: Build and validate ZIP package
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          source = Path("custom_components/mymeter")
+          destination = Path("dist/mymeter.zip")
+          destination.parent.mkdir(parents=True, exist_ok=True)
+
+          required = {
+              "__init__.py",
+              "config_flow.py",
+              "const.py",
+              "coordinator.py",
+              "diagnostics.py",
+              "manifest.json",
+              "sensor.py",
+              "statistics.py",
+              "strings.json",
+              "validation.py",
+              "translations/en.json",
+              "brand/icon.png",
+              "brand/icon@2x.png",
+              "brand/dark_icon.png",
+              "brand/dark_icon@2x.png",
+              "brand/logo.png",
+              "brand/logo@2x.png",
+              "brand/dark_logo.png",
+              "brand/dark_logo@2x.png",
+          }
+
+          allowed_suffixes = {".py", ".json", ".png"}
+
+          with ZipFile(destination, "w", ZIP_DEFLATED) as archive:
+              for path in sorted(source.rglob("*")):
+                  if not path.is_file():
+                      continue
+
+                  relative = path.relative_to(source)
+
+                  if any(
+                      part.startswith(".") or part == "__pycache__"
+                      for part in relative.parts
+                  ):
+                      continue
+
+                  if path.suffix not in allowed_suffixes:
+                      continue
+
+                  archive.write(path, relative.as_posix())
+
+          with ZipFile(destination) as archive:
+              missing = required - set(archive.namelist())
+
+              if missing:
+                  raise SystemExit(
+                      f"Missing required files: {sorted(missing)}"
+                  )
+
+              if archive.testzip() is not None:
+                  raise SystemExit("Invalid ZIP package")
+
+              print("\n".join(archive.namelist()))
+
+          print(f"Created {destination}")
+          PY
+
+      - name: Upload release package
+        uses: actions/upload-artifact@v4
+        with:
+          name: mymeter-package
+          path: dist/mymeter.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    needs: package
+
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Download release package
+        uses: actions/download-artifact@v4
+        with:
+          name: mymeter-package
+          path: dist
+
+      - name: Prepare release notes
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          version = os.environ["RELEASE_TAG"].removeprefix("v")
+          changelog = Path("CHANGELOG.md").read_text()
+
+          pattern = (
+              rf"^## \[{re.escape(version)}\][^\n]*\n"
+              r"(.*?)(?=^## |\Z)"
+          )
+
+          match = re.search(
+              pattern,
+              changelog,
+              re.MULTILINE | re.DOTALL,
+          )
+
+          if match is None:
+              raise SystemExit("Release notes not found")
+
+          notes = re.sub(
+              r"^\[[^\]]+\]:.*$",
+              "",
+              match.group(1),
+              flags=re.MULTILINE,
+          )
+
+          Path("release-notes.md").write_text(
+              notes.strip() + "\n"
+          )
+          PY
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$RELEASE_TAG" \
+            dist/mymeter.zip \
+            --verify-tag \
+            --title "$RELEASE_TAG" \
+            --notes-file release-notes.md
