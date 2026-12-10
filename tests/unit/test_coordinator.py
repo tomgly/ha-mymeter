@@ -98,6 +98,7 @@ def coordinator(monkeypatch):
     instance.meter = None
     instance.interval = None
     instance.usage_type = None
+    instance.last_update = None
     instance.data = None
     instance.statistics_task = None
     instance.closed = False
@@ -344,3 +345,108 @@ async def test_closed_coordinator_cannot_update(coordinator):
 
     with pytest.raises(UpdateFailed, match="closed"):
         await coordinator._async_update_data()
+
+
+async def test_last_update_on_success(coordinator):
+    await coordinator._async_setup()
+
+    assert coordinator.last_update is None
+
+    coordinator.client.get_consumption.return_value = [
+        reading(-1, 10),
+    ]
+
+    await coordinator._async_update_data()
+
+    assert coordinator.last_update == NOW
+
+
+async def test_last_update_on_empty_response(coordinator):
+    await coordinator._async_setup()
+
+    coordinator.client.get_consumption.return_value = []
+
+    result = await coordinator._async_update_data()
+
+    assert result == []
+    assert coordinator.last_update == NOW
+
+
+async def test_last_update_preserved_on_failure(
+    coordinator,
+    monkeypatch,
+):
+    await coordinator._async_setup()
+
+    await coordinator._async_update_data()
+
+    first_update = coordinator.last_update
+    later = NOW + timedelta(hours=1)
+
+    monkeypatch.setattr(
+        f"{__name__}.NOW",
+        later,
+    )
+
+    coordinator.client.get_consumption.side_effect = MyMeterError("Connection failed")
+
+    with pytest.raises(UpdateFailed):
+        await coordinator._async_update_data()
+
+    assert coordinator.last_update == first_update
+
+    coordinator.client.get_consumption.side_effect = None
+
+    await coordinator._async_update_data()
+
+    assert coordinator.last_update == later
+
+
+async def test_last_update_preserved_on_authentication_failure(
+    coordinator,
+):
+    await coordinator._async_setup()
+    await coordinator._async_update_data()
+
+    first_update = coordinator.last_update
+
+    coordinator.client.get_consumption.side_effect = AuthenticationError(
+        "Authentication failed"
+    )
+
+    with pytest.raises(ConfigEntryAuthFailed):
+        await coordinator._async_update_data()
+
+    assert coordinator.last_update == first_update
+
+
+async def test_month_start_retained_on_day_31(
+    coordinator,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        f"{__name__}.NOW",
+        datetime(2026, 12, 31, 18, tzinfo=UTC),
+    )
+
+    await coordinator._async_setup()
+
+    first_reading = ConsumptionRecord(
+        timestamp=datetime(2026, 12, 1, 6, tzinfo=UTC),
+        value=Decimal("10"),
+        unit="gal",
+        meter_id=METER.id,
+    )
+
+    coordinator.client.get_consumption.return_value = [
+        first_reading,
+    ]
+
+    result = await coordinator._async_update_data()
+
+    assert result == [first_reading]
+
+    assert (
+        coordinator.client.get_consumption.call_args.kwargs["start"]
+        == datetime(2026, 12, 1).date()
+    )

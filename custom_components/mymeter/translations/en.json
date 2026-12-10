@@ -1,4 +1,17 @@
 {
+  "entity": {
+    "sensor": {
+      "monthly_consumption": {
+        "name": "Monthly consumption"
+      },
+      "last_reading": {
+        "name": "Last reading"
+      },
+      "last_update": {
+        "name": "Last update"
+      }
+    }
+  },
   "config": {
     "step": {
       "user": {

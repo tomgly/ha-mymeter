@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, override
 from zoneinfo import ZoneInfo
 
@@ -94,6 +94,7 @@ class MyMeterCoordinator(DataUpdateCoordinator[list[ConsumptionRecord]]):
         self.meter: Meter | None = None
         self.interval: Interval | None = None
         self.usage_type: UsageType | None = None
+        self.last_update: datetime | None = None
 
         self.statistics_lock = asyncio.Lock()
         self.statistics_task: asyncio.Task[None] | None = None
@@ -229,6 +230,8 @@ class MyMeterCoordinator(DataUpdateCoordinator[list[ConsumptionRecord]]):
             )
 
         result = [merged[timestamp] for timestamp in sorted(merged)]
+
+        self.last_update = datetime.now(UTC)
 
         _LOGGER.debug(
             "MyMeter update completed: %d received, %d retained",
