@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     viewBox="0 0 256 256"
+     width="256"
+     height="256">
+  <path
+    transform="translate(128 128) scale(1.125) translate(-128 -128)"
+    fill="#087E8B"
+    stroke="#087E8B"
+    stroke-width="4"
+    stroke-linejoin="miter"
+    d="M24 192V64H44L76 110L108 64H128L160 110L192 64H232V192H208V100L160 162L128 118V192H104V118L76 162L48 118V192Z"
+  />
+</svg>
