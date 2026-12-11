@@ -9,6 +9,15 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-10
+
+### Fixed
+
+- Run statistics imports in the background so Home Assistant can finish
+  starting while Recorder initializes its processing queue.
+- Cancel pending statistics imports when MyMeter is reloaded or unloaded,
+  or when Home Assistant shuts down.
+
 ## [0.1.0] - 2026-12-09
 
 ### Added
@@ -37,5 +46,6 @@ and this project adheres to
 - Other utility providers and utility types remain unverified through
   live testing.
 
-[Unreleased]: https://github.com/tomgly/ha-mymeter/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/tomgly/ha-mymeter/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/tomgly/ha-mymeter/releases/tag/v0.1.1
 [0.1.0]: https://github.com/tomgly/ha-mymeter/releases/tag/v0.1.0
