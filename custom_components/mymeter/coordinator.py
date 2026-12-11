@@ -251,11 +251,10 @@ class MyMeterCoordinator(DataUpdateCoordinator[list[ConsumptionRecord]]):
 
         try:
             if task is not None:
-                await task
-
-        except asyncio.CancelledError:
-            if task is None or not task.cancelled():
-                raise
+                task.cancel()
+                await asyncio.wait((task,))
+                if not task.cancelled():
+                    task.result()
 
         except Exception:
             _LOGGER.exception("MyMeter statistics task failed during unload")

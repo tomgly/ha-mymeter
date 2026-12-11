@@ -1,5 +1,6 @@
 """Integration tests for MyMeter configuration flows and reloads."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock
@@ -28,6 +29,7 @@ from mymeter_api import (
     UtilityService,
 )
 
+from custom_components import mymeter
 from custom_components.mymeter import config_flow, coordinator
 from custom_components.mymeter.const import (
     CONF_HISTORY_DAYS,
@@ -478,6 +480,43 @@ async def test_authentication_failure_starts_reauth(
         )
         == statistics_before
     )
+
+
+async def test_reload_cancels_pending_statistics_import(
+    recorder_mock, hass, api, monkeypatch
+):
+    """Reload while an import is pending and reconcile against the same history."""
+    entry = await create_entry(hass)
+    old_coordinator = entry.runtime_data
+    start = api["records"][0].timestamp
+    before = await read_statistics(hass, entry, start)
+    identifiers = registry_identifiers(hass, entry)
+    importing = asyncio.Event()
+    original_import = mymeter.async_import_statistics
+
+    async def delay_old_import(hass, entry):
+        if entry.runtime_data is old_coordinator:
+            importing.set()
+            await asyncio.Event().wait()
+        await original_import(hass, entry)
+
+    monkeypatch.setattr(mymeter, "async_import_statistics", delay_old_import)
+    old_coordinator.async_update_listeners()
+    old_task = old_coordinator.statistics_task
+    assert old_task is not None
+
+    async with asyncio.timeout(5):
+        await importing.wait()
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        assert old_task.cancelled()
+        assert old_coordinator.closed
+        assert entry.runtime_data is not old_coordinator
+        if (task := entry.runtime_data.statistics_task) is not None:
+            await task
+
+    assert registry_identifiers(hass, entry) == identifiers
+    assert before
+    assert await read_statistics(hass, entry, start) == before
 
 
 async def test_options_reload_preserves_existing_statistics(

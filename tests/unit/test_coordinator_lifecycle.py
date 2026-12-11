@@ -143,31 +143,31 @@ def test_coordinators_have_independent_resources(coordinator_factory):
     assert first.statistics_lock is not second.statistics_lock
 
 
-async def test_close_waits_for_statistics_task(coordinator_factory):
+async def test_close_cancels_statistics_task_before_closing_client(coordinator_factory):
     create, _, _, _ = coordinator_factory
 
     instance, _, _, client = create()
 
     started = asyncio.Event()
     release = asyncio.Event()
-    closing = asyncio.Event()
+    cancelled = asyncio.Event()
 
     async def statistics():
         started.set()
-        await release.wait()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+            await release.wait()
 
-    async def close():
-        closing.set()
-        await instance.async_close()
-
-    instance.statistics_task = asyncio.create_task(statistics())
+    task = instance.statistics_task = asyncio.create_task(statistics())
 
     await started.wait()
 
-    close_task = asyncio.create_task(close())
+    close_task = asyncio.create_task(instance.async_close())
 
     try:
-        await closing.wait()
+        await asyncio.wait_for(cancelled.wait(), timeout=5)
 
         assert instance.closed
         assert not close_task.done()
@@ -179,6 +179,7 @@ async def test_close_waits_for_statistics_task(coordinator_factory):
         await close_task
 
     assert instance.statistics_task is None
+    assert task.cancelled()
 
     client.close.assert_awaited_once()
 
@@ -224,6 +225,7 @@ async def test_close_handles_statistics_failure(coordinator_factory):
         raise RuntimeError("Statistics failed")
 
     instance.statistics_task = asyncio.create_task(statistics())
+    await asyncio.wait((instance.statistics_task,))
 
     await instance.async_close()
 

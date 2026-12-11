@@ -417,15 +417,19 @@ During setup, the integration:
 3. Stores the coordinator in the entry's runtime data.
 4. Sets up the sensor platform.
 5. Registers the statistics update listener.
-6. Schedules the initial statistics import.
+6. Schedules the initial statistics import as a config entry background task.
+
+Statistics processing waits for the Recorder queue without delaying Home
+Assistant startup.
 
 ### Unload
 
 During unload, the integration unloads its sensor platform
 and closes the coordinator.
 
-Active statistics processing is stopped as part of coordinator
-cleanup.
+Active statistics processing is cancelled before the coordinator closes its
+client. Recorder writes already queued can finish, and the next import waits
+for them before reading existing statistics.
 
 ### Options Reload
 

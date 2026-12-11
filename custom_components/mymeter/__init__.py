@@ -66,7 +66,11 @@ async def async_setup_entry(
         """Schedule statistics processing."""
         nonlocal statistics_pending
 
-        if coordinator.closed or not coordinator.last_update_success:
+        if (
+            coordinator.closed
+            or hass.is_stopping
+            or not coordinator.last_update_success
+        ):
             return
 
         statistics_pending = True
@@ -77,9 +81,12 @@ async def async_setup_entry(
         ):
             return
 
-        coordinator.statistics_task = hass.async_create_task(
+        # Recorder starts processing its queue only after Home Assistant starts.
+        coordinator.statistics_task = entry.async_create_background_task(
+            hass,
             import_statistics(),
             "MyMeter statistics import",
+            eager_start=False,
         )
 
     entry.async_on_unload(coordinator.async_add_listener(schedule_statistics_import))

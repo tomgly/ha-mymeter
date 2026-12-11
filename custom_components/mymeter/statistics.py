@@ -350,6 +350,8 @@ async def async_import_statistics(
 
     recorder = get_instance(hass)
 
+    # Recorder setup can finish before it starts draining the queue. The barrier
+    # also flushes any writes submitted by a previous config entry load.
     await async_wait_for_recorder(recorder)
 
     (
