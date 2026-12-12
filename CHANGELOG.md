@@ -9,7 +9,7 @@ and this project adheres to
 
 ## [Unreleased]
 
-## [0.1.1] - 2026-12-10
+## [0.1.1] - 2026-12-12
 
 ### Fixed
 
@@ -17,6 +17,10 @@ and this project adheres to
   starting while Recorder initializes its processing queue.
 - Cancel pending statistics imports when MyMeter is reloaded or unloaded,
   or when Home Assistant shuts down.
+- Preserve the original UTC timestamps across daylight saving transitions
+  when the provider offers Green Button XML.
+- Update `mymeter-utility` to `0.1.2` to prevent an HTML parser warning when
+  checking Green Button XML downloads for an expired session.
 
 ## [0.1.0] - 2026-12-09
 
